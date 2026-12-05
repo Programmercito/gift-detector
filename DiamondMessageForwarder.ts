@@ -1,7 +1,7 @@
 import { CreditStore } from './CreditStore';
-import { SQLITE_DATABASE_PATH } from './config';
+import { COMMENT_DURATION_SECONDS, DONATION_MESSAGE_DURATION_SECONDS, SQLITE_DATABASE_PATH } from './config';
 
-export type SendText = (sender: string, text: string) => Promise<void>;
+export type SendText = (sender: string, text: string, durationSeconds: number) => Promise<void>;
 
 export class DiamondMessageForwarder {
     private readonly creditStore: CreditStore;
@@ -11,6 +11,8 @@ export class DiamondMessageForwarder {
         private readonly sendText: SendText,
         databasePath: string = SQLITE_DATABASE_PATH,
         private readonly freeMessagesEnabled = false,
+        private readonly freeDurationSeconds = COMMENT_DURATION_SECONDS,
+        private readonly donationDurationSeconds = DONATION_MESSAGE_DURATION_SECONDS,
     ) {
         if (!Number.isFinite(diamondsPerMessage) || diamondsPerMessage <= 0) {
             throw new Error('diamondsPerMessage must be a positive number');
@@ -47,8 +49,9 @@ export class DiamondMessageForwarder {
             return 0;
         }
 
+        const durationSeconds = creditId !== null ? this.donationDurationSeconds : this.freeDurationSeconds;
         try {
-            await this.sendText(sender.slice(0, 64), text);
+            await this.sendText(sender.slice(0, 64), text, durationSeconds);
         } catch (error) {
             if (creditId !== null) this.creditStore.releaseCredit(creditId);
             if (eventId) this.creditStore.forgetChatEvent(eventId);

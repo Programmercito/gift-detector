@@ -139,14 +139,14 @@ test('marks a real credit used as soon as its event is accepted, not after its d
     try {
         forwarder = new DiamondMessageForwarder(
             1,
-            (sender, text) => scheduler.sendRealMessage(sender, text),
+            (sender, text, duration) => scheduler.sendRealMessage(sender, text, duration),
             databasePath,
         );
         forwarder.addDiamonds(1);
         scheduler.start();
 
         assert.equal(await forwarder.handleChat('@ana_0001', 'Real message'), 1);
-        assert.ok(acceptedEvents.some(event => event.text === 'Real message' && event.duration === 25));
+        assert.ok(acceptedEvents.some(event => event.text === 'Real message' && event.duration === 60));
         assert.ok(pendingTimeouts.some(timeout => !timeout.canceled));
         assert.deepEqual(forwarder.getCreditStatusCounts(), { pending: 0, sending: 0, used: 1 });
 
@@ -185,13 +185,17 @@ test('ignores a replayed live chat event after restart', async () => {
 });
 
 test('forwards real chat without a credit when free messages are enabled', async () => {
-    const sent: Array<{ sender: string; text: string }> = [];
-    const forwarder = new DiamondMessageForwarder(1, async (sender, text) => {
-        sent.push({ sender, text });
-    }, ':memory:', true);
+    const sent: Array<{ sender: string; text: string; duration: number }> = [];
+    const forwarder = new DiamondMessageForwarder(1, async (sender, text, duration) => {
+        sent.push({ sender, text, duration });
+    }, ':memory:', true, 25, 60);
 
     assert.equal(await forwarder.handleChat('@ana_0001', 'Hola a todos', 'free-chat-1'), 1);
-    assert.deepEqual(sent, [{ sender: '@ana_0001', text: 'Hola a todos' }]);
+    assert.deepEqual(sent, [{ sender: '@ana_0001', text: 'Hola a todos', duration: 25 }]);
     assert.deepEqual(forwarder.getCreditStatusCounts(), { pending: 0, sending: 0, used: 0 });
+
+    forwarder.addDiamonds(1);
+    assert.equal(await forwarder.handleChat('@luis_0002', 'Chat con regalo', 'paid-chat-1'), 1);
+    assert.deepEqual(sent[1], { sender: '@luis_0002', text: 'Chat con regalo', duration: 60 });
     forwarder.close();
 });

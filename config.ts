@@ -24,11 +24,49 @@ function booleanSetting(name: string): boolean {
     throw new Error(`${name} must be true or false`);
 }
 
+function optionalSetting(name: string, defaultValue: string): string {
+    const value = process.env[name];
+    if (value === undefined) return defaultValue;
+    if (!value.trim()) throw new Error(`${name} must not be empty`);
+    return value.trim();
+}
+
+function optionalPositiveNumberSetting(name: string, defaultValue: number): number {
+    const value = Number(optionalSetting(name, String(defaultValue)));
+    if (!Number.isFinite(value) || value <= 0 || value * 1000 > 2_147_483_647) {
+        throw new Error(`${name} must be a positive number within the timer limit`);
+    }
+    return value;
+}
+
+const mode = optionalSetting('APP_MODE', 'messages').toLowerCase();
+if (mode !== 'messages' && mode !== 'competition') {
+    throw new Error('APP_MODE must be messages or competition');
+}
+export const APP_MODE: 'messages' | 'competition' = mode;
+export const COMPETITION_NAMES = [
+    optionalSetting('COMPETITION_NAME_1', 'messi'),
+    optionalSetting('COMPETITION_NAME_2', 'cr7'),
+];
+export const COMPETITION_MIN_INTERVAL_SECONDS = optionalPositiveNumberSetting('COMPETITION_MIN_INTERVAL_SECONDS', 5);
+export const COMPETITION_MAX_INTERVAL_SECONDS = optionalPositiveNumberSetting('COMPETITION_MAX_INTERVAL_SECONDS', 15);
+export const COMPETITION_PAUSE_SECONDS = optionalPositiveNumberSetting('COMPETITION_PAUSE_SECONDS', 120);
+if (APP_MODE === 'competition') {
+    if (COMPETITION_NAMES[0].toLowerCase() === COMPETITION_NAMES[1].toLowerCase()) {
+        throw new Error('Competition names must be different');
+    }
+    if (COMPETITION_MIN_INTERVAL_SECONDS > COMPETITION_MAX_INTERVAL_SECONDS) {
+        throw new Error('COMPETITION_MIN_INTERVAL_SECONDS must not exceed COMPETITION_MAX_INTERVAL_SECONDS');
+    }
+}
+
 export const DIAMONDS_PER_MESSAGE = numberSetting('DIAMONDS_PER_MESSAGE');
 export const TIKTOK_USERNAME = requiredSetting('TIKTOK_USERNAME');
 export const EVENT_API_URL = requiredSetting('EVENT_API_URL');
 export const SQLITE_DATABASE_PATH = requiredSetting('SQLITE_DATABASE_PATH');
 export const COMMENT_DURATION_SECONDS = numberSetting('COMMENT_DURATION_SECONDS');
+// Duration for real messages sent with a donation credit; free chats use COMMENT_DURATION_SECONDS.
+export const DONATION_MESSAGE_DURATION_SECONDS = positiveNumberSetting('DONATION_MESSAGE_DURATION_SECONDS');
 export const SIMULATED_MESSAGE_INTERVAL_SECONDS = positiveNumberSetting('SIMULATED_MESSAGE_INTERVAL_SECONDS');
 export const MAX_PENDING_MESSAGES = positiveNumberSetting('MAX_PENDING_MESSAGES');
 export const MAX_VISIBLE_MESSAGES = positiveNumberSetting('MAX_VISIBLE_MESSAGES');

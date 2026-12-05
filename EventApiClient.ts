@@ -18,13 +18,14 @@ export class EventApiClient {
         });
     }
 
-    async sendGift(sender: string | undefined, gift: string, count: number): Promise<void> {
+    async sendGift(sender: string | undefined, gift: string, count: number, diamonds?: number): Promise<void> {
         await this.sendEvent({
             action: 'gift',
             sender: sender?.slice(0, 64),
             gift: gift.slice(0, 80),
             count,
             duration: GIFT_DURATION_SECONDS,
+            diamonds,
         });
     }
 

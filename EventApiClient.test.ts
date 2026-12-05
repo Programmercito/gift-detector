@@ -66,3 +66,18 @@ test('posts a gift event for the 3D gift animation', async () => {
         duration: 10,
     });
 });
+
+test('includes total diamonds in competition gift events, including zero', async () => {
+    const bodies: unknown[] = [];
+    const client = new EventApiClient('http://localhost:8787/event', async (_input, init) => {
+        bodies.push(JSON.parse(String(init?.body)));
+        return new Response(null, { status: 200 });
+    });
+
+    await client.sendGift('@ana', 'Rosa', 3, 30);
+    await client.sendGift('@ana', 'Rosa', 1, 0);
+    assert.deepEqual(bodies, [
+        { action: 'gift', sender: '@ana', gift: 'Rosa', count: 3, duration: 10, diamonds: 30 },
+        { action: 'gift', sender: '@ana', gift: 'Rosa', count: 1, duration: 10, diamonds: 0 },
+    ]);
+});

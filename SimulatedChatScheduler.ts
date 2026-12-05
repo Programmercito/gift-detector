@@ -1,6 +1,12 @@
 export type ScheduledTextSender = (sender: string, text: string, durationSeconds: number) => Promise<void>;
 export type ScheduleTimeout = (callback: () => void, delayMs: number) => () => void;
 
+type SimulationOptions = {
+    maxIntervalMs: number;
+    allowRepeatedMessages: boolean;
+    randomSender: boolean;
+};
+
 const MESSAGE_PRIORITY = { simulated: 0, scheduled: 1, real: 2 } as const;
 
 const scheduleTimeout: ScheduleTimeout = (callback, delayMs) => {
@@ -40,6 +46,7 @@ export class SimulatedChatScheduler {
         private readonly maxPendingMessages = 1,
         private readonly maxVisibleMessages = 3,
         private readonly freeMessagesEnabled = true,
+        private readonly simulationOptions?: SimulationOptions,
     ) {
         if (!Number.isInteger(maxPendingMessages) || maxPendingMessages < 1) {
             throw new Error('maxPendingMessages must be a positive integer');
@@ -63,12 +70,12 @@ export class SimulatedChatScheduler {
         this.cancelSimulationTick = undefined;
     }
 
-    sendRealMessage(sender: string, text: string): Promise<void> {
+    sendRealMessage(sender: string, text: string, durationSeconds = this.durationSeconds): Promise<void> {
         return new Promise((resolve, reject) => {
             const message: QueuedMessage = {
                 sender,
                 text,
-                durationSeconds: this.durationSeconds,
+                durationSeconds,
                 priority: 'real',
                 resolve,
                 reject,
@@ -171,7 +178,9 @@ export class SimulatedChatScheduler {
         if (text === undefined) return;
         this.lastMessageIndex = index;
         const message: QueuedMessage = {
-            sender: this.simulatedSenders[index] ?? '@comunidad',
+            sender: this.simulationOptions?.randomSender && this.simulatedSenders.length > 0
+                ? this.simulatedSenders[Math.floor(this.random() * this.simulatedSenders.length)]
+                : this.simulatedSenders[index] ?? '@comunidad',
             text,
             durationSeconds: this.durationSeconds,
             priority: 'simulated',
@@ -188,7 +197,9 @@ export class SimulatedChatScheduler {
             if (!this.started) return;
             this.enqueueSimulatedMessage();
             this.scheduleNextSimulationTick();
-        }, this.intervalMs);
+        }, this.simulationOptions
+            ? this.intervalMs + this.random() * (this.simulationOptions.maxIntervalMs - this.intervalMs)
+            : this.intervalMs);
     }
 
     private pickMessageIndex(): number {
@@ -197,7 +208,7 @@ export class SimulatedChatScheduler {
             this.simulatedMessages.length - 1,
             Math.floor(this.random() * this.simulatedMessages.length),
         );
-        return randomIndex === this.lastMessageIndex
+        return !this.simulationOptions?.allowRepeatedMessages && randomIndex === this.lastMessageIndex
             ? (randomIndex + 1) % this.simulatedMessages.length
             : randomIndex;
     }
