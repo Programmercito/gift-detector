@@ -5,6 +5,7 @@ import { TelegramApiClient } from './TelegramApiClient';
 import { PeriodicTextReminder } from './PeriodicTextReminder';
 import { SimulatedChatScheduler } from './SimulatedChatScheduler';
 import { CompetitionMode } from './CompetitionMode';
+import { CompetitionVoteStore } from './CompetitionVoteStore';
 import {
     ADMIN_REMINDER_DURATION_SECONDS,
     ADMIN_REMINDER_INTERVAL_MINUTES,
@@ -24,6 +25,7 @@ import {
     SIMULATED_MESSAGES,
     SIMULATED_SENDERS,
     SIMULATED_MESSAGE_INTERVAL_SECONDS,
+    SQLITE_DATABASE_PATH,
     TELEGRAM_BOT_TOKEN,
     TELEGRAM_CHAT_ID,
     TIKTOK_USERNAME,
@@ -34,9 +36,10 @@ const eventApiClient = new EventApiClient();
 const telegramApiClient = new TelegramApiClient(TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID);
 const isCompetition = APP_MODE === 'competition';
 let warnedAboutMissingChatIdentity = false;
+let warnedAboutMissingCompetitionEventId = false;
 
 const simulatedChatScheduler = new SimulatedChatScheduler(
-    (sender, text, duration) => eventApiClient.sendText(sender, text, duration),
+    (sender, text, duration, repetitions) => eventApiClient.sendText(sender, text, duration, isCompetition ? repetitions ?? 1 : undefined),
     isCompetition ? COMPETITION_NAMES : SIMULATED_MESSAGES,
     SIMULATED_SENDERS,
     COMMENT_DURATION_SECONDS,
@@ -53,7 +56,7 @@ const simulatedChatScheduler = new SimulatedChatScheduler(
     } : undefined,
 );
 const competitionMode = isCompetition
-    ? new CompetitionMode(simulatedChatScheduler, COMPETITION_NAMES, COMPETITION_PAUSE_SECONDS)
+    ? new CompetitionMode(simulatedChatScheduler, COMPETITION_NAMES, COMPETITION_PAUSE_SECONDS, new CompetitionVoteStore(SQLITE_DATABASE_PATH))
     : undefined;
 const diamondMessageForwarder = isCompetition ? undefined : new DiamondMessageForwarder(
     DIAMONDS_PER_MESSAGE,
@@ -81,6 +84,27 @@ if (!telegramApiClient.isConfigured()) {
     console.warn('Telegram gift notifications are disabled; set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in .env.');
 }
 
+function getUserKey(user: { uniqueId?: unknown; displayId?: unknown; userId?: unknown } | undefined): string | undefined {
+    if (user?.userId !== undefined && user.userId !== null && String(user.userId).trim() && String(user.userId) !== '0') return `id:${String(user.userId)}`;
+    const handle = user?.uniqueId ?? user?.displayId;
+    if (typeof handle === 'string' && handle.trim()) return `handle:${handle.trim().replace(/^@/, '').toLowerCase()}`;
+    return undefined;
+}
+
+function getEventId(data: Record<string, any>): string | undefined {
+    const id = data.common?.msgId ?? data.msgId ?? data.messageId;
+    return id === undefined || id === null || String(id).trim() === '' ? undefined : String(id);
+}
+
+function getCompetitionEventId(data: Record<string, any>): string | undefined {
+    const eventId = getEventId(data);
+    if (!eventId && !warnedAboutMissingCompetitionEventId) {
+        warnedAboutMissingCompetitionEventId = true;
+        console.warn('[competencia] evento sin ID: no se pueden detectar duplicados');
+    }
+    return eventId;
+}
+
 async function handleLiveEvent(event: EulerLiveEvent): Promise<void> {
     if (event.type === 'WebcastChatMessage') {
         const data = event.data;
@@ -91,14 +115,13 @@ async function handleLiveEvent(event: EulerLiveEvent): Promise<void> {
         const uniqueId = data.user?.uniqueId ?? data.user?.displayId ?? 'TikTok';
         const sender = uniqueId.startsWith('@') ? uniqueId : `@${uniqueId}`;
         if (competitionMode) {
-            const sent = competitionMode.handleChat(sender, text, COMMENT_DURATION_SECONDS);
+            const sent = competitionMode.handleChat(sender, text, COMMENT_DURATION_SECONDS, getUserKey(data.user), getCompetitionEventId(data));
             if (sent) void sent.catch(error => console.error('Failed to send competition chat to the event API:', error));
             return;
         }
         if (!diamondMessageForwarder) throw new Error('Message forwarder is not configured');
 
-        const rawEventId = data.common?.msgId ?? data.msgId ?? data.messageId;
-        const eventId = rawEventId === undefined || rawEventId === null ? undefined : String(rawEventId);
+        const eventId = getEventId(data);
         if (!eventId && !warnedAboutMissingChatIdentity) {
             warnedAboutMissingChatIdentity = true;
             console.warn('Chat events have no stable ID; replay deduplication is unavailable.');
@@ -124,6 +147,7 @@ async function handleLiveEvent(event: EulerLiveEvent): Promise<void> {
     const uniqueId = data?.user?.uniqueId ?? data?.user?.displayId;
     const sender = uniqueId ? (uniqueId.startsWith('@') ? uniqueId : `@${uniqueId}`) : undefined;
     const giftCount = getGiftCount(data);
+    if (competitionMode) competitionMode.handleGift(sender, diamantes, getUserKey(data.user), getCompetitionEventId(data));
     if (diamondMessageForwarder) {
         const pendingBefore = diamondMessageForwarder.getPendingMessages();
         diamondMessageForwarder.addDiamonds(diamantes);

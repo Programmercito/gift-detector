@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { SimulatedChatScheduler, type ScheduleTimeout } from './SimulatedChatScheduler';
 import { CompetitionMode } from './CompetitionMode';
+import { CompetitionVoteStore } from './CompetitionVoteStore';
 
 class ManualTimeouts {
     private now = 0;
@@ -362,7 +363,7 @@ test('competition forwards only matching chats and extends the pause after anoth
         () => 0, timeouts.schedule, 1, 3, true,
         { maxIntervalMs: 10_000, allowRepeatedMessages: true, randomSender: true },
     );
-    const competition = new CompetitionMode(scheduler, ['messi', 'cr7'], 120);
+    const competition = new CompetitionMode(scheduler, ['messi', 'cr7'], 120, new CompetitionVoteStore(':memory:'));
 
     scheduler.start();
     await flushPromises();
@@ -394,4 +395,58 @@ test('competition forwards only matching chats and extends the pause after anoth
     }
     assert.deepEqual(sent[4], ['@sim', 'messi', 190_000]);
     scheduler.stop();
+});
+
+test('competition gifts pause simulations and a later vote extends the pause', async () => {
+    const timeouts = new ManualTimeouts();
+    const sent: Array<[string, number]> = [];
+    const scheduler = new SimulatedChatScheduler(
+        async (_sender, text) => { sent.push([text, timeouts.nowMs]); },
+        ['messi', 'cr7'], ['@sim'], 1, 10_000,
+        () => 0, timeouts.schedule, 1, 3, true,
+        { maxIntervalMs: 10_000, allowRepeatedMessages: true, randomSender: true },
+    );
+    const competition = new CompetitionMode(scheduler, ['messi', 'cr7'], 120, new CompetitionVoteStore(':memory:'));
+
+    scheduler.start();
+    await flushPromises();
+    competition.handleGift('@fan', 0);
+    while (timeouts.nowMs < 60_000) {
+        timeouts.runNext();
+        await flushPromises();
+    }
+    assert.deepEqual(sent, [['messi', 0]]);
+    await competition.handleChat('@voter', 'CR7', 1);
+    while (timeouts.nowMs < 170_000) {
+        timeouts.runNext();
+        await flushPromises();
+    }
+    assert.deepEqual(sent, [['messi', 0], ['CR7', 60_000]]);
+    while (sent.length < 3) {
+        timeouts.runNext();
+        await flushPromises();
+    }
+    assert.deepEqual(sent[2], ['messi', 180_000]);
+    scheduler.stop();
+});
+
+test('competition restores a failed vote so the same chat can retry with its diamonds', async () => {
+    const timeouts = new ManualTimeouts();
+    const sent: Array<number | undefined> = [];
+    let fail = true;
+    const scheduler = new SimulatedChatScheduler(
+        async (_sender, _text, _duration, repetitions) => {
+            sent.push(repetitions);
+            if (fail) throw new Error('API unavailable');
+        },
+        [], [], 1, 10_000, () => 0, timeouts.schedule,
+    );
+    const store = new CompetitionVoteStore(':memory:');
+    const competition = new CompetitionMode(scheduler, ['messi', 'cr7'], 120, store);
+    competition.handleGift('@fan', 10, 'fan', 'gift-1');
+    await assert.rejects(competition.handleChat('@fan', 'messi', 1, 'fan', 'chat-1')!, /API unavailable/);
+    fail = false;
+    await competition.handleChat('@fan', 'messi', 1, 'fan', 'chat-1');
+    assert.deepEqual(sent, [10, 10]);
+    store.close();
 });

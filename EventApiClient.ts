@@ -9,12 +9,13 @@ export class EventApiClient {
         private readonly fetchImpl: typeof fetch = fetch,
     ) {}
 
-    async sendText(sender: string, text: string, duration: number = DIAMOND_MESSAGE_DURATION_SECONDS): Promise<void> {
+    async sendText(sender: string, text: string, duration: number = DIAMOND_MESSAGE_DURATION_SECONDS, repetitions?: number): Promise<void> {
         await this.sendEvent({
             action: 'text',
             sender: sender.slice(0, 64),
             text,
             duration,
+            repetitions,
         });
     }
 

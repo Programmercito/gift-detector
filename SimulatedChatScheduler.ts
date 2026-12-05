@@ -1,4 +1,4 @@
-export type ScheduledTextSender = (sender: string, text: string, durationSeconds: number) => Promise<void>;
+export type ScheduledTextSender = (sender: string, text: string, durationSeconds: number, repetitions?: number) => Promise<void>;
 export type ScheduleTimeout = (callback: () => void, delayMs: number) => () => void;
 
 type SimulationOptions = {
@@ -20,6 +20,7 @@ type QueuedMessage = {
     text: string;
     durationSeconds: number;
     priority: 'real' | 'scheduled' | 'simulated';
+    repetitions?: number;
     resolve?: () => void;
     reject?: (error: unknown) => void;
 };
@@ -70,12 +71,13 @@ export class SimulatedChatScheduler {
         this.cancelSimulationTick = undefined;
     }
 
-    sendRealMessage(sender: string, text: string, durationSeconds = this.durationSeconds): Promise<void> {
+    sendRealMessage(sender: string, text: string, durationSeconds = this.durationSeconds, repetitions?: number): Promise<void> {
         return new Promise((resolve, reject) => {
             const message: QueuedMessage = {
                 sender,
                 text,
                 durationSeconds,
+                repetitions,
                 priority: 'real',
                 resolve,
                 reject,
@@ -217,7 +219,7 @@ export class SimulatedChatScheduler {
         const { sender, text, durationSeconds } = queuedMessage;
         this.activeMessages += 1;
         if (queuedMessage.priority === 'real') this.activeRealMessages += 1;
-        void this.sendText(sender, text, durationSeconds).then(() => {
+        void this.sendText(sender, text, durationSeconds, queuedMessage.repetitions).then(() => {
             queuedMessage.resolve?.();
             this.logQueueStatus('accepted by Event API', queuedMessage);
             this.schedule(() => {
