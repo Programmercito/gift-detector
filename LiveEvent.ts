@@ -4,10 +4,17 @@ import { getGiftCount, getGiftName, getReceivedDiamonds, isCompleteGiftEvent } f
 
 export type LiveEvent =
     | { type: 'chat'; deliveryId: string; eventId?: string; sender: string; userKey?: string; text: string }
+    | { type: 'follow'; deliveryId: string; eventId?: string; sender: string; userKey?: string }
     | { type: 'gift'; deliveryId: string; eventId?: string; sender?: string; userKey?: string; gift?: string; count: number; diamonds: number };
 
 export function normalizeLiveEvent(event: EulerLiveEvent): LiveEvent | undefined {
-    if (event.type !== 'WebcastChatMessage' && event.type !== 'WebcastGiftMessage') return undefined;
+    const isFollow = event.type === 'WebcastSocialMessage'
+        && [
+            event.data.displayType,
+            event.data.common?.displayText?.key,
+            event.data.common?.displayText?.defaultPattern,
+        ].some(value => typeof value === 'string' && value.toLowerCase().includes('follow'));
+    if (event.type !== 'WebcastChatMessage' && event.type !== 'WebcastGiftMessage' && !isFollow) return undefined;
     const data = event.data;
     const id = data.common?.msgId ?? data.msgId ?? data.messageId;
     const eventId = id === undefined || id === null || !String(id).trim() ? undefined : String(id);
@@ -19,6 +26,9 @@ export function normalizeLiveEvent(event: EulerLiveEvent): LiveEvent | undefined
     const userKey = rawUserId !== undefined && rawUserId !== null && String(rawUserId).trim() && String(rawUserId) !== '0'
         ? `id:${String(rawUserId)}`
         : typeof handle === 'string' && handle.trim() ? `handle:${handle.trim().replace(/^@/, '').toLowerCase()}` : undefined;
+    if (isFollow) {
+        return { type: 'follow', deliveryId: randomUUID(), eventId, sender: sender ?? '@TikTok', userKey };
+    }
     if (event.type === 'WebcastChatMessage') {
         const text = data.content ?? data.comment;
         if (typeof text !== 'string' || !text) return undefined;

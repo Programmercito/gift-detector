@@ -9,7 +9,7 @@ Este proyecto solo recibe eventos del live y los envía a la API de lógica. La 
 3. En esta carpeta, ejecuta `pnpm start`. La API visual debe estar disponible en `EVENT_API_URL`.
 4. Comprueba `http://127.0.0.1:8790/status` (con el token si se configuró).
 
-La API de lógica usa el `.env.example` y el `.env` existentes de esta carpeta. No se modifican las credenciales ni la base de datos actual. `SQLITE_DATABASE_PATH` sigue resolviéndose desde esta carpeta.
+El detector usa el `.env.example` y el `.env` de esta carpeta. La API de lógica tiene su propia configuración en `gift-logic-api/.env`; la base de datos se resuelve desde esta carpeta.
 La carpeta `gift-logic-api` es independiente y no está incluida en el control de versiones de este repositorio.
 
 ## Comunicación y recuperación
@@ -22,6 +22,8 @@ La carpeta `gift-logic-api` es independiente y no está incluida en el control d
 | `DETECTOR_OUTBOX_PATH` | Cola persistente del detector; por defecto `gift-detector-outbox.sqlite`. |
 
 El detector guarda y reintenta los eventos en orden hasta que la API confirme su recepción. La API guarda los eventos antes de confirmarlos y recupera los pendientes al reiniciar. Los regalos y comentarios con ID de TikTok se deduplican para créditos y votos; si TikTok no proporciona ID, solo se puede deduplicar el reintento de la misma entrega.
+
+El detector normaliza los nuevos seguimientos desde los eventos sociales de TikTok y los reenvía junto con los regalos. Configura `APP_MODE=competition_bombs` en la API de lógica para reenviarlos al motor visual; los eventos sociales de compartir no se clasifican como nuevos seguidores.
 
 La API visual no ofrece confirmación idempotente: si una aplicación se interrumpe justo después de enviar una animación o voto, no se puede garantizar que la salida visual no se repita o pierda. Los fallos al enviar animaciones y notificaciones se registran; no se reintentan automáticamente.
 

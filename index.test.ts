@@ -20,6 +20,7 @@ test('detector connects to TikTok and forwards normalized events to the logic AP
         globalThis.WebSocket = FakeSocket;
         await import('./index.ts');
         FakeSocket.instance.send('WebcastGiftMessage', {common:{msgId:'gift-1'}, gift:{name:'Rosa', diamondCount:2}, user:{uniqueId:'fan'}});
+        FakeSocket.instance.send('WebcastSocialMessage', {common:{msgId:'follow-1', displayText:{key:'follow'}}, user:{uniqueId:'fan'}});
         FakeSocket.instance.send('WebcastChatMessage', {common:{msgId:'chat-1'}, content:'hola', user:{uniqueId:'fan'}});
         for (let i = 0; i < 10; i++) await new Promise(resolve => setImmediate(resolve));
         process.stdout.write(JSON.stringify(sent));
@@ -32,11 +33,13 @@ test('detector connects to TikTok and forwards normalized events to the logic AP
         },
     });
     assert.equal(result.status, 0, result.stderr);
-    const sent = JSON.parse(result.stdout) as Array<[string, { type: string; eventId: string; diamonds?: number; text?: string }]>;
+    const sent = JSON.parse(result.stdout) as Array<[string, { type: string; eventId: string; diamonds?: number; text?: string; sender?: string }]>;
     assert.deepEqual(sent.map(([url, event]) => [url, event.type, event.eventId]), [
         ['http://127.0.0.1:8790/events/gift', 'gift', 'gift-1'],
+        ['http://127.0.0.1:8790/events/follow', 'follow', 'follow-1'],
         ['http://127.0.0.1:8790/events/chat', 'chat', 'chat-1'],
     ]);
     assert.equal(sent[0][1].diamonds, 2);
-    assert.equal(sent[1][1].text, 'hola');
+    assert.equal(sent[1][1].sender, '@fan');
+    assert.equal(sent[2][1].text, 'hola');
 });
