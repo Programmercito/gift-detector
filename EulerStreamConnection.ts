@@ -110,8 +110,8 @@ export class EulerStreamConnection {
                 return;
             }
 
+            // The timer must keep Node alive: it is the only pending work while disconnected.
             this.reconnectTimer = setTimeout(() => this.openSocket(), RECONNECT_DELAY_MS);
-            this.reconnectTimer.unref?.();
         });
     }
 

@@ -13,6 +13,29 @@ test('builds the Community WebSocket URL with raw v3 frames', () => {
     assert.equal(url.searchParams.get('features.schemaVersion'), 'v3');
 });
 
+test('keeps the process alive while waiting to reconnect', () => {
+    const listeners = new Map<string, (event: any) => void>();
+    const connection = new EulerStreamConnection(
+        'creator',
+        'test-api-key',
+        () => {},
+        () => ({
+            binaryType: '',
+            addEventListener(type: string, listener: (event: any) => void) { listeners.set(type, listener); },
+            close() {},
+        }),
+    );
+    const keepAliveTimers = () => process.getActiveResourcesInfo().filter(type => type === 'Timeout').length;
+
+    connection.connect();
+    const before = keepAliveTimers();
+    listeners.get('close')?.({ code: 4404 });
+    const waiting = keepAliveTimers();
+    connection.disconnect();
+
+    assert.equal(waiting, before + 1);
+});
+
 test('decodes and dispatches messages in order', async () => {
     const listeners = new Map<string, (event: any) => void>();
     let actualUrl = '';
