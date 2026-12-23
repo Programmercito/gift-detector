@@ -6,13 +6,13 @@ Este proyecto solo recibe eventos del live y los envía a la API de lógica. La 
 
 1. Detén cualquier instancia anterior del detector antes de iniciar la nueva arquitectura.
 2. En la carpeta hermana `gift-logic-api`, ejecuta `pnpm install` y `pnpm start`.
-3. En esta carpeta, ejecuta `pnpm start`. La API visual debe estar disponible en `EVENT_API_URL`.
+3. En esta carpeta, configura `TOKTIK_API_KEY` con una clave de Toktik con permiso `live:stream` y ejecuta `pnpm start`. La API visual debe estar disponible en `EVENT_API_URL`.
 4. Comprueba `http://127.0.0.1:8790/status` (con el token si se configuró).
 
 El detector usa el `.env.example` y el `.env` de esta carpeta. La API de lógica tiene su propia configuración en `gift-logic-api/.env`; la base de datos se resuelve desde esta carpeta.
 La carpeta `gift-logic-api` es independiente y no está incluida en el control de versiones de este repositorio.
 
-El detector confirma la conexión cuando entra al directo. Si Euler Stream cierra la conexión, el detector termina sin reintentar; vuelve a ejecutarlo manualmente.
+El detector usa el servicio Toktik, sin otra aplicación local. Confirma la conexión cuando Toktik indica que el directo está activo. Si falla la conexión, termina sin reintentar; vuelve a ejecutarlo manualmente.
 
 ## Comunicación y recuperación
 

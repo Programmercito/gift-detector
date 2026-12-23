@@ -11,13 +11,13 @@
   "scripts": {
     "dev": "node --env-file-if-exists=.env.example --env-file-if-exists=.env --import=tsx index.ts",
     "start": "node --env-file-if-exists=.env.example --env-file-if-exists=.env --import=tsx index.ts",
-    "test": "node --import=tsx --test giftDiamonds.test.ts EulerStreamConnection.test.ts LiveEvent.test.ts LogicApiOutbox.test.ts index.test.ts"
+    "test": "node --import=tsx --test giftDiamonds.test.ts ToktikEvents.test.ts LiveEvent.test.ts LogicApiOutbox.test.ts index.test.ts"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "tiktok-live-connector": "^2.5.0"
+    "@toktikhq/sdk-js": "^0.6.0"
   },
   "devDependencies": {
     "tsx": "^4.21.0"

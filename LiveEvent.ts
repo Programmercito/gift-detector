@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import type { EulerLiveEvent } from './EulerStreamConnection';
 import { getGiftCount, getGiftName, getReceivedDiamonds, isCompleteGiftEvent } from './giftDiamonds';
 
 export type LiveEvent =
@@ -7,7 +6,7 @@ export type LiveEvent =
     | { type: 'follow'; deliveryId: string; eventId?: string; sender: string; userKey?: string }
     | { type: 'gift'; deliveryId: string; eventId?: string; sender?: string; userKey?: string; gift?: string; count: number; diamonds: number };
 
-export function normalizeLiveEvent(event: EulerLiveEvent): LiveEvent | undefined {
+export function normalizeLiveEvent(event: { type: string; data: Record<string, any> }): LiveEvent | undefined {
     const isFollow = event.type === 'WebcastSocialMessage'
         && [
             event.data.displayType,
