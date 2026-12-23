@@ -13,27 +13,57 @@ test('builds the Community WebSocket URL with raw v3 frames', () => {
     assert.equal(url.searchParams.get('features.schemaVersion'), 'v3');
 });
 
-test('keeps the process alive while waiting to reconnect', () => {
+test('does not reconnect after a close and notifies the application', async () => {
     const listeners = new Map<string, (event: any) => void>();
+    let attempts = 0;
+    let closed = false;
     const connection = new EulerStreamConnection(
         'creator',
         'test-api-key',
         () => {},
-        () => ({
+        () => {
+            attempts++;
+            return {
+                binaryType: '',
+                addEventListener(type: string, listener: (event: any) => void) { listeners.set(type, listener); },
+                close() {},
+            };
+        },
+        undefined,
+        () => { closed = true; },
+    );
+
+    connection.connect();
+    listeners.get('close')?.({ code: 4404 });
+    await new Promise(resolve => setImmediate(resolve));
+
+    assert.equal(attempts, 1);
+    assert.equal(closed, true);
+});
+
+test('only announces a live connection after TikTok confirms it', async () => {
+    const listeners = new Map<string, (event: any) => void>();
+    const logs: string[] = [];
+    const originalInfo = console.info;
+    console.info = (message: string) => { logs.push(message); };
+    try {
+        const connection = new EulerStreamConnection('creator', 'test-api-key', () => {}, () => ({
             binaryType: '',
             addEventListener(type: string, listener: (event: any) => void) { listeners.set(type, listener); },
             close() {},
-        }),
-    );
-    const keepAliveTimers = () => process.getActiveResourcesInfo().filter(type => type === 'Timeout').length;
-
-    connection.connect();
-    const before = keepAliveTimers();
-    listeners.get('close')?.({ code: 4404 });
-    const waiting = keepAliveTimers();
-    connection.disconnect();
-
-    assert.equal(waiting, before + 1);
+        }));
+        connection.connect();
+        listeners.get('open')?.({});
+        listeners.get('message')?.({ data: JSON.stringify({ type: 'workerInfo' }) });
+        await new Promise(resolve => setImmediate(resolve));
+        assert.deepEqual(logs, []);
+        listeners.get('message')?.({ data: JSON.stringify({ type: 'tiktok.connect' }) });
+        await new Promise(resolve => setImmediate(resolve));
+        assert.deepEqual(logs, ['Conectado al directo de @creator.']);
+        connection.disconnect();
+    } finally {
+        console.info = originalInfo;
+    }
 });
 
 test('decodes and dispatches messages in order', async () => {

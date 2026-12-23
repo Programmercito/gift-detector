@@ -19,5 +19,8 @@ const connection = new EulerStreamConnection(username, apiKey, event => {
     if (!normalized) return;
     if (!normalized.eventId) console.warn(`TikTok ${normalized.type} event has no ID; duplicate detection is limited.`);
     outbox.enqueue(normalized);
+}, undefined, undefined, () => {
+    outbox.close();
+    process.exitCode = 1;
 });
 connection.connect();

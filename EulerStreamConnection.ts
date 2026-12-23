@@ -16,9 +16,6 @@ type DecodedFrame = { protoMessageFetchResult?: { messages?: DecodedMessage[] } 
 type FrameDecoder = (frame: Uint8Array) => Promise<DecodedFrame>;
 type SocketFactory = (url: string) => WebSocketLike;
 
-const RECONNECT_DELAY_MS = 30_000;
-const TERMINAL_CLOSE_CODES = new Set([4400, 4401, 4403]);
-
 export function createEulerStreamWebSocketUrl(username: string, apiKey: string): string {
     if (!apiKey) throw new Error('API_KEY must be set in .env');
 
@@ -48,8 +45,7 @@ function isRecord(value: unknown): value is Record<string, any> {
 
 export class EulerStreamConnection {
     private socket: WebSocketLike | undefined;
-    private reconnectTimer: ReturnType<typeof setTimeout> | undefined;
-    private shouldReconnect = false;
+    private stopping = false;
     private messageQueue = Promise.resolve();
 
     constructor(
@@ -58,36 +54,26 @@ export class EulerStreamConnection {
         private readonly onEvent: (event: EulerLiveEvent) => Promise<void> | void,
         private readonly socketFactory: SocketFactory = createNativeWebSocket,
         private readonly frameDecoder: FrameDecoder = deserializeWebSocketMessage as unknown as FrameDecoder,
+        private readonly onClose: () => void = () => {},
     ) {}
 
     connect(): void {
-        this.shouldReconnect = true;
+        this.stopping = false;
         this.openSocket();
     }
 
     disconnect(): void {
-        this.shouldReconnect = false;
-        if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+        this.stopping = true;
         this.socket?.close(1000);
         this.socket = undefined;
     }
 
     private openSocket(): void {
-        let socket: WebSocketLike;
-        try {
-            const url = createEulerStreamWebSocketUrl(this.username, this.apiKey ?? '');
-            socket = this.socketFactory(url);
-        } catch (error) {
-            this.shouldReconnect = false;
-            throw error;
-        }
+        const url = createEulerStreamWebSocketUrl(this.username, this.apiKey ?? '');
+        const socket = this.socketFactory(url);
 
         socket.binaryType = 'arraybuffer';
         this.socket = socket;
-
-        socket.addEventListener('open', () => {
-            console.info(`Connected to Euler Stream for @${this.username}.`);
-        });
 
         socket.addEventListener('message', event => {
             this.messageQueue = this.messageQueue
@@ -100,18 +86,13 @@ export class EulerStreamConnection {
         });
 
         socket.addEventListener('close', event => {
-            if (this.socket === socket) this.socket = undefined;
-            if (!this.shouldReconnect) return;
+            if (this.socket !== socket) return;
+            this.socket = undefined;
+            if (this.stopping) return;
 
-            console.warn(`Euler Stream WebSocket closed with code ${event.code ?? 0}.`);
-            if (event.code !== undefined && TERMINAL_CLOSE_CODES.has(event.code)) {
-                this.shouldReconnect = false;
-                console.error('Not reconnecting; check the Euler API key and WebSocket settings.');
-                return;
-            }
-
-            // The timer must keep Node alive: it is the only pending work while disconnected.
-            this.reconnectTimer = setTimeout(() => this.openSocket(), RECONNECT_DELAY_MS);
+            console.error(`Se cerró la conexión con Euler Stream (código ${event.code ?? 0}).`);
+            if (event.code === 4404) console.error('Euler Stream indica que no encontró el directo.');
+            void this.messageQueue.then(() => this.onClose());
         });
     }
 
@@ -141,6 +122,9 @@ export class EulerStreamConnection {
         if (!isRecord(payload)) return;
         const messages = Array.isArray(payload.messages) ? payload.messages : [payload];
         for (const message of messages) {
+            if (isRecord(message) && message.type === 'tiktok.connect') {
+                console.info(`Conectado al directo de @${this.username}.`);
+            }
             if (isRecord(message) && typeof message.type === 'string' && isRecord(message.data)) {
                 void this.dispatch({ type: message.type, data: message.data });
             }

@@ -6,6 +6,7 @@ export class LogicApiOutbox {
     private running = false;
     private closed = false;
     private retry: ReturnType<typeof setTimeout> | undefined;
+    private readonly abortController = new AbortController();
 
     constructor(
         path: string,
@@ -35,6 +36,7 @@ export class LogicApiOutbox {
     close(): void {
         this.closed = true;
         if (this.retry) clearTimeout(this.retry);
+        this.abortController.abort();
         if (!this.running) this.database.close();
     }
 
@@ -54,17 +56,19 @@ export class LogicApiOutbox {
                         ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}),
                     },
                     body: row.payload,
-                    signal: AbortSignal.timeout(10_000),
+                    signal: AbortSignal.any([AbortSignal.timeout(10_000), this.abortController.signal]),
                 });
                 if (!response.ok) throw new Error(`Logic API returned HTTP ${response.status}`);
                 if (!this.closed) this.database.prepare('DELETE FROM outgoing_events WHERE id = ?').run(row.id);
             }
         } catch (error) {
-            console.error('Could not send event to logic API; retrying in 5 seconds:', error);
-            if (!this.closed) this.retry = setTimeout(() => {
-                this.retry = undefined;
-                void this.flush();
-            }, 5000);
+            if (!this.closed) {
+                console.error('Could not send event to logic API; retrying in 5 seconds:', error);
+                this.retry = setTimeout(() => {
+                    this.retry = undefined;
+                    void this.flush();
+                }, 5000);
+            }
         } finally {
             this.running = false;
             if (this.closed) this.database.close();

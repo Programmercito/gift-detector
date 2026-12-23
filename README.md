@@ -12,6 +12,8 @@ Este proyecto solo recibe eventos del live y los envía a la API de lógica. La 
 El detector usa el `.env.example` y el `.env` de esta carpeta. La API de lógica tiene su propia configuración en `gift-logic-api/.env`; la base de datos se resuelve desde esta carpeta.
 La carpeta `gift-logic-api` es independiente y no está incluida en el control de versiones de este repositorio.
 
+El detector confirma la conexión cuando entra al directo. Si Euler Stream cierra la conexión, el detector termina sin reintentar; vuelve a ejecutarlo manualmente.
+
 ## Comunicación y recuperación
 
 | Ajuste | Uso |
